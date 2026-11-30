@@ -57,7 +57,7 @@ export default {
       uni.showModal({
         title: '编辑食材（每行：名称+数量+单位）',
         editable: true,
-        placeholderText: '鸡蛋三个 或 鸡蛋3个',
+        placeholderText: '鸡蛋三个、咖喱半块 或 咖喱0.5勺',
         content: texts,
         success: async (res) => {
           if (res.confirm) {

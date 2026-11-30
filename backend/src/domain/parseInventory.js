@@ -1,69 +1,189 @@
 import { canonicalName, normalizeUnit } from './canonical.js';
 
-// 中文量词 → 数值。
-const QUANTIFIERS = {
-  '一': 1, '二': 2, '两': 2, '三': 3, '四': 4, '五': 5,
-  '六': 6, '七': 7, '八': 8, '九': 9, '十': 10, '半': 0.5,
+const CHINESE_DIGITS = {
+  零: 0, 〇: 0, 一: 1, 二: 2, 两: 2, 三: 3, 四: 4,
+  五: 5, 六: 6, 七: 7, 八: 8, 九: 9,
+};
+const CHINESE_UNITS = {
+  十: 10, 百: 100, 千: 1000,
+};
+const FRACTIONS = {
+  '½': 0.5, '¼': 0.25, '¾': 0.75,
 };
 
-// 单位集合（归一化前的原始单位词也在此识别）。
-const UNIT_WORDS = [
+// 常见食材数量单位。匹配时按长度倒序，避免把“千克”识别成“克”。
+const UNIT_WORDS = [...new Set([
   '斤', '两', '克', '千克', '公斤', '毫克', '吨',
   '个', '只', '根', '把', '颗', '粒', '片', '朵', '瓣', '枚', '条',
+  '块', '杯', '碗', '碟', '盘', '份', '滴', '撮', '听', '筒', '束', '株',
+  '棵', '副', '对', '双', '打', '张', '团', '坨',
   '瓶', '袋', '盒', '包', '罐', '桶', '箱', '卷',
-  '毫升', '升', '勺', '小勺', '大勺', '大匙', '小匙',
-];
+  '毫升', '升', '勺', '小勺', '大勺', '大匙', '小匙', '匙',
+  'g', 'kg', 'ml', 'l', 'L',
+])].sort((a, b) => b.length - a.length);
+
+const QUANTITY_AT_END = new RegExp(
+  String.raw`(\d+(?:\.\d+)?|\d+\s*\/\s*\d+|[½¼¾]|[零〇一二两三四五六七八九十百千]+点[零〇一二两三四五六七八九]+|[零〇一二两三四五六七八九十百千]+|半)\s*$`,
+);
 
 export function parseInventoryText(text) {
-  if (typeof text !== 'string') return { items: [], failed: [] };
-  // 分隔：逗号、顿号、分号、换行、中文逗号。
-  const chunks = text
-    .split(/[,，、;；。.\n\r]+/)
-    .map((s) => s.trim())
-    .filter(Boolean);
+  if (typeof text !== 'string') return { items: [], failed: [], issues: [] };
+  const chunks = splitChunks(text);
 
   const items = [];
   const failed = [];
+  const issues = [];
 
   for (const chunk of chunks) {
-    const parsed = parseOne(chunk);
-    if (parsed) items.push(parsed);
-    else failed.push(chunk);
+    const parsed = parseOneDetailed(chunk);
+    if (parsed.item) {
+      items.push(parsed.item);
+    } else {
+      failed.push(chunk);
+      issues.push({ text: chunk, ...parsed.issue });
+    }
   }
-  return { items, failed };
+  return { items, failed, issues };
 }
 
 // 解析单条「名称+数量+单位」。返回 null 表示失败。
 export function parseOne(chunk) {
-  // 情况1：数字显式出现，如「鸡蛋10个」「芹菜2斤」。
-  const numMatch = chunk.match(/^(.*?[^\d.])(\d+(?:\.\d+)?)\s*([^\d]*)$/);
-  if (numMatch) {
-    const name = numMatch[1].trim();
-    const qty = Number(numMatch[2]);
-    const unit = normalizeUnit((numMatch[3] || '').trim());
-    return { name: canonicalName(name), raw_name: name, quantity: qty, unit };
-  }
-
-  // 情况2：中文量词 + 单位，如「酱油一瓶」「盐半勺」。
-  const cnMatch = chunk.match(/^(.*?)([一二两三四五六七八九十半])([^\d]*)$/);
-  if (cnMatch) {
-    const name = cnMatch[1].trim();
-    const qty = QUANTIFIERS[cnMatch[2]];
-    const unitPart = cnMatch[3].trim();
-    // 单位部分需以已知单位词结尾，否则整体视为失败。
-    const unit = findEndingUnit(unitPart);
-    if (qty !== undefined && unit !== null) {
-      return { name: canonicalName(name), raw_name: name, quantity: qty, unit };
-    }
-  }
-
-  return null;
+  return parseOneDetailed(chunk).item;
 }
 
-function findEndingUnit(s) {
-  if (s === '') return null;
-  const cand = UNIT_WORDS.filter((u) => s.endsWith(u));
-  if (cand.length === 0) return null;
-  cand.sort((a, b) => b.length - a.length);
-  return normalizeUnit(cand[0]);
+function parseOneDetailed(chunk) {
+  const normalized = normalizeChunk(chunk);
+  if (!normalized) {
+    return { item: null, issue: { code: 'EMPTY', message: '内容为空' } };
+  }
+
+  const unitInfo = findEndingUnit(normalized);
+  if (!unitInfo) {
+    return {
+      item: null,
+      issue: {
+        code: 'UNKNOWN_UNIT',
+        message: '缺少可识别的数量单位，例如“块、勺、克、个”',
+      },
+    };
+  }
+
+  const beforeUnit = normalized.slice(0, -unitInfo.raw.length).trim();
+  const quantityMatch = beforeUnit.match(QUANTITY_AT_END);
+  if (!quantityMatch) {
+    return {
+      item: null,
+      issue: {
+        code: 'UNKNOWN_QUANTITY',
+        message: `未识别数量，请写成“咖喱${unitInfo.raw === '块' ? '半块' : '0.5' + unitInfo.raw}”这类格式`,
+      },
+    };
+  }
+
+  const quantityToken = quantityMatch[1].replace(/\s+/g, '');
+  const quantity = parseQuantity(quantityToken);
+  const name = beforeUnit.slice(0, quantityMatch.index).trim();
+
+  if (!name) {
+    return {
+      item: null,
+      issue: {
+        code: 'MISSING_NAME',
+        message: '只有数量单位，缺少食材名称，例如“咖喱0.5勺”',
+      },
+    };
+  }
+
+  if (!Number.isFinite(quantity) || quantity <= 0) {
+    return {
+      item: null,
+      issue: {
+        code: 'INVALID_QUANTITY',
+        message: '数量必须是大于0的数字或中文数量',
+      },
+    };
+  }
+
+  return {
+    item: {
+      name: canonicalName(name),
+      raw_name: name,
+      quantity,
+      unit: unitInfo.unit,
+    },
+    issue: null,
+  };
+}
+
+function splitChunks(text) {
+  const normalized = normalizeText(text)
+    .replace(/^\s*(?:(?:\d+[)）、])|(?:\d+\.(?=\s))|[-*•])\s*/gm, '')
+    // 小数点两侧都是数字时保留，其他英文句点按分隔符处理。
+    .replace(/(?<!\d)\.(?!\d)/g, '\n');
+  return normalized
+    .split(/[,，、;；。\n\r]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+function normalizeText(value) {
+  return value
+    .normalize('NFKC')
+    .replace(/\u00a0/g, ' ')
+    .replace(/[：:]/g, ' ');
+}
+
+function normalizeChunk(value) {
+  return normalizeText(value)
+    .replace(/^\s*(?:(?:\d+[)）、])|(?:\d+\.(?=\s))|[-*•])\s*/, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function findEndingUnit(text) {
+  const raw = UNIT_WORDS.find((unit) => text.endsWith(unit));
+  if (!raw) return null;
+  return { raw, unit: normalizeUnit(raw) };
+}
+
+function parseQuantity(token) {
+  if (FRACTIONS[token] !== undefined) return FRACTIONS[token];
+  if (/^\d+\s*\/\s*\d+$/.test(token)) {
+    const [numerator, denominator] = token.split('/').map(Number);
+    return denominator === 0 ? Number.NaN : numerator / denominator;
+  }
+  if (/^\d+(?:\.\d+)?$/.test(token)) return Number(token);
+  if (token === '半') return 0.5;
+
+  if (token.includes('点')) {
+    const [integerPart, decimalPart] = token.split('点');
+    const integer = integerPart ? parseChineseInteger(integerPart) : 0;
+    const decimalDigits = [...decimalPart].map((digit) => CHINESE_DIGITS[digit]);
+    if (decimalDigits.some((digit) => digit === undefined)) return Number.NaN;
+    const decimal = Number(`0.${decimalDigits.join('')}`);
+    return integer + decimal;
+  }
+
+  return parseChineseInteger(token);
+}
+
+function parseChineseInteger(token) {
+  if (!token) return Number.NaN;
+  let total = 0;
+  let section = 0;
+  let number = 0;
+
+  for (const char of token) {
+    if (CHINESE_DIGITS[char] !== undefined) {
+      number = CHINESE_DIGITS[char];
+      continue;
+    }
+    const unit = CHINESE_UNITS[char];
+    if (unit === undefined) return Number.NaN;
+    section += (number || 1) * unit;
+    number = 0;
+  }
+
+  total += section + number;
+  return total;
 }

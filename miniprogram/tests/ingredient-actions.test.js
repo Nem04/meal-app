@@ -57,3 +57,22 @@ test('存在未识别食材时拒绝保存并提示具体内容', async () => {
     (error) => error.message.includes('盐若干'),
   );
 });
+
+test('解析服务返回原因时显示具体的格式修正提示', async () => {
+  nextResponse = {
+    items: [],
+    failed: ['0.5勺'],
+    issues: [{
+      text: '0.5勺',
+      code: 'MISSING_NAME',
+      message: '只有数量单位，缺少食材名称，例如“咖喱0.5勺”',
+    }],
+  };
+  const { parseIngredientLines } = await import('../src/utils/ingredient-actions.js');
+
+  await assert.rejects(
+    () => parseIngredientLines('0.5勺'),
+    (error) => error.message.includes('0.5勺')
+      && error.message.includes('缺少食材名称'),
+  );
+});

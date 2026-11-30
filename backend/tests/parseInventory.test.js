@@ -30,6 +30,43 @@ test('半瓶归一化', () => {
   assert.deepEqual([i.name, i.quantity, i.unit], ['酱油', 0.5, '瓶']);
 });
 
+test('小数不会因英文句点被拆分', () => {
+  const { items, failed } = parseInventoryText('咖喱0.5勺，黄油1.25块');
+  assert.deepEqual(failed, []);
+  assert.deepEqual(
+    items.map((item) => [item.raw_name, item.quantity, item.unit]),
+    [['咖喱', 0.5, '勺'], ['黄油', 1.25, '块']],
+  );
+});
+
+test('常见块状和勺取单位可以解析', () => {
+  const { items, failed } = parseInventoryText('咖喱半块、盐1/2勺、牛奶０．５杯');
+  assert.deepEqual(failed, []);
+  assert.deepEqual(
+    items.map((item) => [item.raw_name, item.quantity, item.unit]),
+    [['咖喱', 0.5, '块'], ['盐', 0.5, '勺'], ['牛奶', 0.5, '杯']],
+  );
+});
+
+test('复合中文数量可以解析', () => {
+  const { items, failed } = parseInventoryText('鸡蛋十二个、咖喱一点五勺');
+  assert.deepEqual(failed, []);
+  assert.deepEqual(
+    items.map((item) => [item.raw_name, item.quantity, item.unit]),
+    [['鸡蛋', 12, '个'], ['咖喱', 1.5, '勺']],
+  );
+});
+
+test('只有数量单位时返回缺少名称的具体原因', () => {
+  const result = parseInventoryText('0.5勺');
+  assert.deepEqual(result.items, []);
+  assert.deepEqual(result.failed, ['0.5勺']);
+  assert.deepEqual(
+    result.issues.map((issue) => [issue.code, issue.text]),
+    [['MISSING_NAME', '0.5勺']],
+  );
+});
+
 test('无法解析进入 failed', () => {
   const { failed } = parseInventoryText('随便乱写的碎碎念');
   assert.deepEqual(failed, ['随便乱写的碎碎念']);

@@ -328,8 +328,8 @@ export function listInventory(search) {
 }
 
 export function parseInventory(text) {
-  const { items, failed } = parseInventoryText(text);
-  return { items, failed };
+  const { items, failed, issues } = parseInventoryText(text);
+  return { items, failed, issues };
 }
 
 export function bulkAddInventory(text, operator = '') {
