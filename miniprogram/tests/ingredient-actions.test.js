@@ -38,6 +38,7 @@ test('无空格中文数量和数字数量都能转成菜谱食材', async () =>
   assert.equal(capturedRequest.method, 'POST');
   assert.match(capturedRequest.url, /\/api\/inventory\/parse$/);
   assert.equal(capturedRequest.data.text, '鸡蛋三个\n番茄2个');
+  assert.equal(capturedRequest.data.allowUnitless, true);
   assert.equal(capturedRequest.header.Authorization, 'Bearer token-ingredient');
   assert.deepEqual(specs, [
     { raw_name: '鸡蛋', quantity: 3, unit: '个' },
@@ -75,4 +76,23 @@ test('解析服务返回原因时显示具体的格式修正提示', async () =>
     (error) => error.message.includes('0.5勺')
       && error.message.includes('缺少食材名称'),
   );
+});
+
+test('无单位食材按默认数量 1 返回空单位', async () => {
+  nextResponse = {
+    items: [
+      { name: '蒜末', raw_name: '蒜末', quantity: 1, unit: '' },
+      { name: '木耳', raw_name: '木耳', quantity: 1, unit: '' },
+    ],
+    failed: [],
+    issues: [],
+  };
+  const { parseIngredientLines } = await import('../src/utils/ingredient-actions.js');
+
+  const specs = await parseIngredientLines('蒜末\n木耳');
+
+  assert.deepEqual(specs, [
+    { raw_name: '蒜末', quantity: 1, unit: '' },
+    { raw_name: '木耳', quantity: 1, unit: '' },
+  ]);
 });

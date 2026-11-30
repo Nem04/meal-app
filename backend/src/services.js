@@ -327,13 +327,13 @@ export function listInventory(search) {
   return repo.listInventory(search || '');
 }
 
-export function parseInventory(text) {
-  const { items, failed, issues } = parseInventoryText(text);
+export function parseInventory(text, options = {}) {
+  const { items, failed, issues } = parseInventoryText(text, options);
   return { items, failed, issues };
 }
 
 export function bulkAddInventory(text, operator = '') {
-  const { items, failed } = parseInventoryText(text);
+  const { items, failed } = parseInventoryText(text, { allowUnitless: true });
   const saved = [];
   for (const it of items) {
     const itemId = repo.upsertInventoryItem(it.name, 0, it.unit, operator, '');

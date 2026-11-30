@@ -285,7 +285,9 @@ async function handleInventory(method, seg, req, res, q) {
   }
   if (seg[1] === 'parse' && method === 'POST') {
     const b = await readBody(req);
-    return ok(res, svc.parseInventory(b.text || ''));
+    return ok(res, svc.parseInventory(b.text || '', {
+      allowUnitless: b.allowUnitless !== false,
+    }));
   }
   if (seg[1] === 'bulk' && method === 'POST') {
     const b = await readBody(req);

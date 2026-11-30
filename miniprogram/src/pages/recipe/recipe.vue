@@ -24,7 +24,11 @@
 <script>
 import { request, toast, getMember } from '../../utils/index.js';
 import { parseIngredientLines } from '../../utils/ingredient-actions.js';
-import { pickRecipeCategory, recipeVersionPayload } from '../../utils/recipe-actions.js';
+import {
+  ingredientSpecsToText,
+  pickRecipeCategory,
+  recipeVersionPayload,
+} from '../../utils/recipe-actions.js';
 
 export default {
   data() { return { id: '', recipe: {}, current: null, specs: [], member: null }; },
@@ -53,11 +57,11 @@ export default {
       } catch (e) { toast(e.message); }
     },
     editIngredients() {
-      const texts = this.specs.map((s) => `${s.raw_name} ${s.quantity} ${s.unit}`).join('\n');
+      const texts = ingredientSpecsToText(this.specs);
       uni.showModal({
         title: '编辑食材（每行：名称+数量+单位）',
         editable: true,
-        placeholderText: '鸡蛋三个、咖喱半块 或 咖喱0.5勺',
+        placeholderText: '鸡蛋三个、咖喱0.5勺，或直接输入蒜末、生姜',
         content: texts,
         success: async (res) => {
           if (res.confirm) {

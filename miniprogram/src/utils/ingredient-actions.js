@@ -1,7 +1,10 @@
 import { request } from './index.js';
 
 export async function parseIngredientLines(text) {
-  const result = await request('/inventory/parse', 'POST', { text });
+  const result = await request('/inventory/parse', 'POST', {
+    text,
+    allowUnitless: true,
+  });
   const failed = result.failed || [];
   if (failed.length) {
     const issues = result.issues || [];

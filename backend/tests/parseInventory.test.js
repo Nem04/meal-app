@@ -67,6 +67,33 @@ test('只有数量单位时返回缺少名称的具体原因', () => {
   );
 });
 
+test('允许无单位食材并默认数量为 1', () => {
+  const { items, failed } = parseInventoryText(
+    '蒜末、木耳、葱花、生姜、姜片、肉片',
+    { allowUnitless: true },
+  );
+  assert.deepEqual(failed, []);
+  assert.deepEqual(
+    items.map((item) => [item.raw_name, item.quantity, item.unit]),
+    [
+      ['蒜末', 1, ''],
+      ['木耳', 1, ''],
+      ['葱花', 1, ''],
+      ['生姜', 1, ''],
+      ['姜片', 1, ''],
+      ['肉片', 1, ''],
+    ],
+  );
+});
+
+test('无单位模式仍拒绝长句和无法判断的内容', () => {
+  const { failed } = parseInventoryText(
+    '请帮我看看今晚还需要买些什么菜因为我不确定',
+    { allowUnitless: true },
+  );
+  assert.equal(failed.length, 1);
+});
+
 test('无法解析进入 failed', () => {
   const { failed } = parseInventoryText('随便乱写的碎碎念');
   assert.deepEqual(failed, ['随便乱写的碎碎念']);

@@ -26,7 +26,7 @@ const QUANTITY_AT_END = new RegExp(
   String.raw`(\d+(?:\.\d+)?|\d+\s*\/\s*\d+|[½¼¾]|[零〇一二两三四五六七八九十百千]+点[零〇一二两三四五六七八九]+|[零〇一二两三四五六七八九十百千]+|半)\s*$`,
 );
 
-export function parseInventoryText(text) {
+export function parseInventoryText(text, { allowUnitless = false } = {}) {
   if (typeof text !== 'string') return { items: [], failed: [], issues: [] };
   const chunks = splitChunks(text);
 
@@ -35,7 +35,7 @@ export function parseInventoryText(text) {
   const issues = [];
 
   for (const chunk of chunks) {
-    const parsed = parseOneDetailed(chunk);
+    const parsed = parseOneDetailed(chunk, { allowUnitless });
     if (parsed.item) {
       items.push(parsed.item);
     } else {
@@ -47,11 +47,11 @@ export function parseInventoryText(text) {
 }
 
 // 解析单条「名称+数量+单位」。返回 null 表示失败。
-export function parseOne(chunk) {
-  return parseOneDetailed(chunk).item;
+export function parseOne(chunk, options = {}) {
+  return parseOneDetailed(chunk, options).item;
 }
 
-function parseOneDetailed(chunk) {
+function parseOneDetailed(chunk, { allowUnitless = false } = {}) {
   const normalized = normalizeChunk(chunk);
   if (!normalized) {
     return { item: null, issue: { code: 'EMPTY', message: '内容为空' } };
@@ -59,6 +59,9 @@ function parseOneDetailed(chunk) {
 
   const unitInfo = findEndingUnit(normalized);
   if (!unitInfo) {
+    if (allowUnitless && isBareIngredientName(normalized)) {
+      return unitlessItem(normalized);
+    }
     return {
       item: null,
       issue: {
@@ -71,6 +74,9 @@ function parseOneDetailed(chunk) {
   const beforeUnit = normalized.slice(0, -unitInfo.raw.length).trim();
   const quantityMatch = beforeUnit.match(QUANTITY_AT_END);
   if (!quantityMatch) {
+    if (allowUnitless && isBareIngredientName(normalized)) {
+      return unitlessItem(normalized);
+    }
     return {
       item: null,
       issue: {
@@ -113,6 +119,31 @@ function parseOneDetailed(chunk) {
     },
     issue: null,
   };
+}
+
+function unitlessItem(name) {
+  return {
+    item: {
+      name: canonicalName(name),
+      raw_name: name,
+      quantity: 1,
+      unit: '',
+      assumed_unitless: true,
+    },
+    issue: null,
+  };
+}
+
+function isBareIngredientName(text) {
+  const chars = [...text];
+  if (chars.length === 0 || chars.length > 10) return false;
+  if (/[0-9０-９]/.test(text)) return false;
+  if (/[，。；;、,.!?！？:：]/.test(text)) return false;
+  if (/\s{2,}/.test(text)) return false;
+  if (/适量|少许|若干|少量|一些|请|帮我|需要|今晚|什么|哪些|怎么|随便|乱写|不知道|的|了|吗|呢|吧|啊|呀|哦/.test(text)) {
+    return false;
+  }
+  return /[\p{Script=Han}A-Za-z]/u.test(text);
 }
 
 function splitChunks(text) {

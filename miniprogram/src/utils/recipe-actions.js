@@ -65,3 +65,17 @@ export function recipeVersionPayload(specs = [], steps = '') {
     steps: steps == null ? '' : String(steps),
   };
 }
+
+export function ingredientSpecsToText(specs = []) {
+  return (specs || [])
+    .map((spec) => {
+      const name = String(spec.raw_name || spec.name || '').trim();
+      if (!name) return '';
+      const unit = String(spec.unit || '').trim();
+      if (!unit) return name;
+      const quantity = spec.quantity == null ? '' : String(spec.quantity).trim();
+      return `${name} ${quantity} ${unit}`.trim();
+    })
+    .filter(Boolean)
+    .join('\n');
+}

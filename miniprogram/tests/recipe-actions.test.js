@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   RECIPE_CATEGORIES,
+  ingredientSpecsToText,
   pickRecipeCategory,
   recipeListQuery,
   recipeVersionPayload,
@@ -28,6 +29,17 @@ test('编辑详细步骤时保留多行内容和现有食材', () => {
   assert.deepEqual(payload.specs, [
     { raw_name: '番茄', quantity: 2, unit: '个' },
   ]);
+});
+
+test('无单位食材回填到编辑框时只保留食材名称', () => {
+  const text = ingredientSpecsToText([
+    { raw_name: '鸡蛋', quantity: 3, unit: '个' },
+    { raw_name: '咖喱', quantity: 0.5, unit: '块' },
+    { raw_name: '蒜末', quantity: 1, unit: '' },
+    { raw_name: '木耳', quantity: 1, unit: '' },
+  ]);
+
+  assert.equal(text, '鸡蛋 3 个\n咖喱 0.5 块\n蒜末\n木耳');
 });
 
 test('菜谱分类包含荤素汤等标准选项', () => {
