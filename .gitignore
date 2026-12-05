@@ -19,3 +19,4 @@ winget-node.err.log
 deploy/.env.production
 data/
 data/backups/
+exports/
